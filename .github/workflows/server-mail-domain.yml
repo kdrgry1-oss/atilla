@@ -1,0 +1,40 @@
+name: Mail Alanı Aç (HestiaCP)
+
+# Bir alan adı için HestiaCP'de mail alanı açar (DKIM), mail/webmail/panel SSL alır ve
+# Cloudflare'e girilecek DNS kayıtlarını log'a yazar (yalnız açık anahtarlar; sır yok).
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        description: "Hestia kullanıcısı (ör. dolphinotel)"
+        required: true
+        default: dolphinotel
+      domain:
+        description: "Alan adı (ör. dolphinotel.com)"
+        required: true
+        default: dolphinotel.com
+
+permissions:
+  contents: read
+
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+      SSH_OPTS: "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+      IN_USER: ${{ github.event.inputs.user }}
+      IN_DOMAIN: ${{ github.event.inputs.domain }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Mail alanı
+        run: |
+          [[ "$IN_USER" =~ ^[a-z0-9]{1,16}$ ]] || { echo "::error::geçersiz kullanıcı"; exit 1; }
+          [[ "$IN_DOMAIN" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || { echo "::error::geçersiz alan adı"; exit 1; }
+          sudo apt-get install -y -qq sshpass >/dev/null
+          sshpass -e scp $SSH_OPTS deploy/hestia_mail_domain.sh "$SSH_USER@$SSH_HOST:/tmp/"
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+            "sudo -S -p '' bash -c 'bash /tmp/hestia_mail_domain.sh $IN_USER $IN_DOMAIN; rm -f /tmp/hestia_mail_domain.sh'"
