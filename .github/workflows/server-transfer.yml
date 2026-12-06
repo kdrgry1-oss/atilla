@@ -1,0 +1,106 @@
+name: Site Taşıma (cPanel → HestiaCP)
+
+# cPanel hesaplarının tam yedeklerini sunucuya alıp HestiaCP'ye içe aktarır.
+#   open   : "tasima" adlı geçici, yalnız anahtarla girilebilen alıcı kullanıcıyı açar.
+#            keys = cPanel hesaplarında üretilen GENEL (public) anahtarlar, satır satır.
+#            Anahtarlar yalnız eski sunucunun IP'sinden (from_ip) kabul edilir.
+#   list   : gelen yedek dosyalarını listeler.
+#   import : file = gelen yedeğin adı (ör. backup-...._imnivo.tar.gz). İçe aktarır, sonra yedeği siler.
+#   close  : alıcı kullanıcıyı ve kalan yedekleri siler.
+# Yedekler kişisel veri içerir: artifact olarak YÜKLENMEZ, log'a şifre/özet yazılmaz.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "open | list | import | close"
+        required: true
+        default: list
+      keys:
+        description: "open için: genel anahtarlar (satır satır)"
+        required: false
+        default: ""
+      from_ip:
+        description: "open için: yedeği gönderecek sunucunun IP'si"
+        required: false
+        default: "89.252.186.32"
+      file:
+        description: "import için: yedek dosyasının adı"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+      SSH_OPTS: "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=20"
+    steps:
+      - name: Komut dosyasını hazırla
+        env:
+          ACTION: ${{ inputs.action }}
+          KEYS: ${{ inputs.keys }}
+          FROM_IP: ${{ inputs.from_ip }}
+          FILE: ${{ inputs.file }}
+        run: |
+          case "$ACTION" in open|list|import|close) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          [[ "$FROM_IP" =~ ^[0-9.]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
+          [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
+          printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
+          {
+            echo "ACTION='$ACTION'"; echo "FROM_IP='$FROM_IP'"; echo "FILE='$FILE'"
+            cat <<'EOF'
+          set -u
+          IN=/home/tasima/in
+          case "$ACTION" in
+          open)
+            id tasima >/dev/null 2>&1 || useradd -m -s /bin/bash tasima
+            usermod -p '*' tasima
+            install -d -o tasima -g tasima -m 700 /home/tasima/.ssh "$IN"
+            n=0; : > /home/tasima/.ssh/authorized_keys
+            while read -r k; do
+              [ -n "$k" ] || continue
+              echo "from=\"$FROM_IP\",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty $k" >> /home/tasima/.ssh/authorized_keys; n=$((n+1))
+            done < /tmp/tasima_keys.txt
+            chown tasima:tasima /home/tasima/.ssh/authorized_keys; chmod 600 /home/tasima/.ssh/authorized_keys
+            echo "Alıcı hazır: tasima@$(hostname -f) -> $IN ; anahtar sayısı: $n (yalnız $FROM_IP)"
+            sshd -T 2>/dev/null | grep -Ei '^(pubkeyauthentication|allowusers|denyusers|usepam|port) ' ;;
+          list) ;;
+          import)
+            f="$IN/$FILE"; [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
+            log="/root/import-${FILE%.tar.gz}.log"
+            echo "İçe aktarılıyor: $FILE ($(du -h "$f" | cut -f1))"
+            (cd /root && /usr/local/hestia/bin/v-import-cpanel "$f" no) > "$log" 2>&1; rc=$?
+            chmod 600 "$log"
+            grep -viE 'pass|md5|shadow|grant|hash|secret|token' "$log" | sed 's/\x1b\[[0-9;]*m//g' | tail -60
+            echo "çıkış kodu: $rc"
+            if [ $rc -eq 0 ]; then rm -f "$f"; echo "Yedek dosyası silindi."; fi
+            u=$(echo "$FILE" | sed -E 's/^backup-[^_]+_[^_]+_(.+)\.tar\.gz$/\1/')
+            if id "$u" >/dev/null 2>&1; then
+              echo "== $u: web alan adları =="; /usr/local/hestia/bin/v-list-web-domains "$u" plain | cut -f1
+              echo "== $u: veritabanları =="; /usr/local/hestia/bin/v-list-databases "$u" plain | cut -f1
+              for d in $(/usr/local/hestia/bin/v-list-mail-domains "$u" plain | cut -f1); do
+                echo "== $u: $d posta kutuları =="; /usr/local/hestia/bin/v-list-mail-accounts "$u" "$d" plain | cut -f1
+              done
+              echo "== $u: disk =="; du -sh "/home/$u" 2>/dev/null
+            fi
+            exit $rc ;;
+          close)
+            userdel -r tasima 2>/dev/null; echo "Alıcı kullanıcı ve kalan yedekler silindi." ;;
+          esac
+          echo "== Gelen yedekler =="; ls -la "$IN" 2>/dev/null | awk 'NR>1 && $9 !~ /^\.\.?$/ {print $5, $9}'
+          echo "== Boş disk =="; df -h / | tail -1
+          EOF
+          } > job.sh
+      - name: Sunucuda çalıştır
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          sshpass -e scp $SSH_OPTS job.sh "$SSH_USER@$SSH_HOST:/tmp/tasima_job.sh"
+          sshpass -e scp $SSH_OPTS keys.txt "$SSH_USER@$SSH_HOST:/tmp/tasima_keys.txt"
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+            "sudo -S -p '' bash /tmp/tasima_job.sh; rc=\$?; rm -f /tmp/tasima_job.sh /tmp/tasima_keys.txt; exit \$rc"
