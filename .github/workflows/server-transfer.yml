@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "open | list | import | diag | webcheck | close"
+        description: "open | list | import | diag | webcheck | fixweb | close"
         required: true
         default: list
       keys:
@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -97,6 +97,27 @@ jobs:
               done
               echo "== $u mail dizini: $(du -sh /home/$u/mail 2>/dev/null | cut -f1), ileti sayısı: $(find /home/$u/mail -type f -path '*/cur/*' -o -type f -path '*/new/*' 2>/dev/null | wc -l)"
             done ;;
+          fixweb)
+            export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb PATH="$PATH:/usr/local/hestia/bin"
+            for v in 7.4 8.1 8.4; do
+              if [ ! -d /etc/php/$v/fpm ]; then echo "== PHP $v kuruluyor"; v-add-web-php "$v" 2>&1 | tail -3; else echo "== PHP $v zaten var"; fi
+            done
+            setphp(){ u=$1; d=$2; t=$3; echo "== $d -> $t"; v-change-web-domain-backend-tpl "$u" "$d" "$t" yes 2>&1 | tail -2; }
+            setphp drmehmetcifci drmehmetcifci.com PHP-7_4
+            setphp estorilcosmetic estorilcosmetic.com PHP-8_1
+            setphp hhsbilisim hhselektronikguvenliksistemlerias.com PHP-8_4
+            for pair in drmehmetcifci:drmehmetcifci.com estorilcosmetic:estorilcosmetic.com hhsbilisim:hhselektronikguvenliksistemlerias.com imnivo:imnivo.com roof:roofcommerce.com.tr; do
+              u=${pair%%:*}; d=${pair#*:}; r="/home/$u/web/$d/public_html"; old="/home/$u/public_html"
+              for f in "$r/.user.ini" "$r/.htaccess" "$r/wordfence-waf.php" "$r/wp-config.php" "$r/php.ini"; do
+                [ -f "$f" ] && grep -q "$old" "$f" && { sed -i "s#$old#$r#g" "$f"; echo "eski yol düzeltildi: ${f#/home/}"; }
+              done
+              n=$(grep -rlI --exclude-dir=cache --exclude-dir=uploads "$old" "$r" 2>/dev/null | wc -l)
+              echo "$d: eski yolu içeren başka dosya sayısı: $n"; grep -rlI --exclude-dir=cache --exclude-dir=uploads "$old" "$r" 2>/dev/null | head -5 | sed "s#^/home/##"
+            done
+            for svc in $(systemctl list-units --type=service --no-legend 'php*-fpm*' | awk '{print $1}'); do systemctl restart "$svc"; done
+            systemctl reload apache2; systemctl reload nginx
+            echo "== Çalışan PHP soketleri =="; ls /run/php/ | grep -E "drmehmet|estoril|hhsel|imnivo|roof"
+            free -h | head -2 ;;
           import)
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
