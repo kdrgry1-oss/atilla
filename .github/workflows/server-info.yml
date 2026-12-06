@@ -1,0 +1,40 @@
+name: Sunucu Bilgisi (salt okunur)
+
+# Sunucunun disk, bölüm, LVM, RAM ve konteyner durumunu raporlar. HİÇBİR ŞEYİ DEĞİŞTİRMEZ.
+# Elle: Actions → "Sunucu Bilgisi (salt okunur)" → Run workflow.
+# Repo herkese açık → log da açık; sır yazdırılmaz.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+    steps:
+      - name: Rapor
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "sudo -S -p '' bash -s" <<'EOF'
+          echo "== CPU ==";  nproc
+          echo "== RAM ==";  free -h
+          echo "== Diskler ve bölümler =="; lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+          echo "== Dolu alan =="; df -h -x tmpfs -x overlay -x devtmpfs
+          echo "== LVM =="; (vgs; lvs) 2>/dev/null || echo "LVM yok"
+          echo "== Konteynerler =="; docker ps --format '{{.Names}}\t{{.Status}}' 2>/dev/null
+          echo "== Docker alanı =="; docker system df 2>/dev/null
+          echo "== Konteyner RAM =="; docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}' 2>/dev/null
+          echo "== Mail için: dışarı 25 portu =="
+          timeout 8 bash -c '</dev/tcp/gmail-smtp-in.l.google.com/25' && echo "25 AÇIK" || echo "25 KAPALI (sağlayıcı engelliyor olabilir)"
+          echo "== Mail için: ters DNS (PTR) =="
+          ip=$(curl -s -4 https://ifconfig.me); getent hosts "$ip" || echo "PTR kaydı yok"
+          echo "== Dinlenen portlar =="; ss -ltnp | awk 'NR>1{print $4}' | sort -u
+          EOF
