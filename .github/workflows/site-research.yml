@@ -1,0 +1,52 @@
+name: Site Araştırması (hız + ekran görüntüsü)
+
+# Listelenen otel sitelerini Lighthouse ile (mobil) ölçer ve ekran görüntülerini alır.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/jolly-turing-ukpvhy"]
+    paths: ["research/**", ".github/workflows/site-research.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Araçları kur
+        run: |
+          npm i -g lighthouse@12.2.1 >/dev/null 2>&1
+          npm i playwright@1.48.2 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Lighthouse (mobil)
+        run: |
+          mkdir -p out/lh
+          while read -r d; do
+            [ -z "$d" ] && continue
+            timeout 150 lighthouse "https://$d" --quiet --chrome-flags="--headless=new --no-sandbox" \
+              --only-categories=performance,accessibility,best-practices,seo \
+              --output=json --output-path="out/lh/$d.json" >/dev/null 2>&1 || echo "LH FAIL $d"
+            if [ -f "out/lh/$d.json" ]; then
+              node -e '
+                const r=require(process.argv[1]); const c=r.categories, a=r.audits;
+                const s=k=>c[k]?Math.round(c[k].score*100):"-";
+                const n=k=>a[k]&&a[k].numericValue!=null?a[k].numericValue:null;
+                console.log(["RESULT", process.argv[2], "perf="+s("performance"), "a11y="+s("accessibility"),
+                  "bp="+s("best-practices"), "seo="+s("seo"), "LCP="+(n("largest-contentful-paint")/1000).toFixed(1)+"s",
+                  "TBT="+Math.round(n("total-blocking-time"))+"ms", "CLS="+(n("cumulative-layout-shift")||0).toFixed(2),
+                  "KB="+Math.round(n("total-byte-weight")/1024), "final="+r.finalDisplayedUrl].join(" "));
+              ' "$PWD/out/lh/$d.json" "$d"
+            fi
+          done < research/hotels.txt
+      - name: Ekran görüntüleri
+        run: node research/shot.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site-research
+          path: out/shots
+          retention-days: 7
