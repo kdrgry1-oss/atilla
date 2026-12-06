@@ -1,0 +1,88 @@
+name: HestiaCP Kurulumu (Coolify yerine)
+
+# Sunucuyu HestiaCP'ye geçirir: yedek alır, Coolify + Docker'ı kaldırır, HestiaCP'yi kurar,
+# ardından sites/ altındaki siteleri yayınlar. Elle: Actions → "HestiaCP Kurulumu" → Run workflow.
+# Panel: https://panel.dolphinotel.com:8083 · Kullanıcı: yonetici · Şifre/e-posta: ADMIN_PASSWORD / ADMIN_EMAIL secret'ları.
+# Repo herkese açık → log da açık; hiçbir sır log'a yazdırılmaz.
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  hestia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+      SSH_OPTS: "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=20"
+    steps:
+      - name: Ayarları kontrol et
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          for v in SSH_HOST SSH_USER SSHPASS ADMIN_EMAIL ADMIN_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::$v secret'ı tanımlı değil"; exit 1; }
+          done
+          sudo apt-get install -y -qq sshpass >/dev/null
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Kurulumu başlat (arka planda)
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          umask 077
+          { printf 'ADMIN_EMAIL=%q\n' "$ADMIN_EMAIL"; printf 'ADMIN_PASSWORD=%q\n' "$ADMIN_PASSWORD"; } > bootstrap.env
+          sshpass -e scp $SSH_OPTS deploy/hestia_setup.sh bootstrap.env "$SSH_USER@$SSH_HOST:/tmp/"
+          rm -f bootstrap.env
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+            "sudo -S -p '' bash -c 'chmod 600 /tmp/bootstrap.env; rm -f /root/hestia-setup.done; setsid nohup bash /tmp/hestia_setup.sh /tmp/bootstrap.env > /root/hestia-setup.log 2>&1 < /dev/null & disown'"
+          echo "Başlatıldı."
+
+      - name: Bitmesini bekle
+        run: |
+          for i in $(seq 1 120); do
+            sleep 30
+            out=$(printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+              "sudo -S -p '' bash -c 'cat /root/hestia-setup.done 2>/dev/null || echo RUN; echo ---; grep -E \"^(▶|✔|!!|  )\" /root/hestia-setup.log | tail -40'" 2>/dev/null) || { echo "(bağlantı yok, tekrar denenecek)"; continue; }
+            st=$(echo "$out" | head -1)
+            if [ "$st" != "RUN" ]; then
+              echo "$out" | sed '1,2d'
+              [ "$st" = "0" ] && exit 0
+              echo "::error::Kurulum hata koduyla bitti: $st"; exit 1
+            fi
+            [ $((i % 4)) -eq 0 ] && echo "… sürüyor ($((i/2)) dk): $(echo "$out" | sed '1,2d' | grep '^▶' | tail -1)"
+          done
+          echo "::error::Zaman aşımı"; exit 1
+
+      - name: Siteleri derle ve yayınla
+        run: |
+          pip install -q pillow==11.0.0
+          mkdir -p out
+          for d in sites/*/; do
+            n=$(basename "$d"); [ -f "$d/site.json" ] || continue
+            python tools/build_site.py "$d" "out/$n"
+            tar -czf "out/site-$n.tgz" -C "out/$n" .
+            sshpass -e scp $SSH_OPTS tools/site_deploy.sh "out/site-$n.tgz" "$SSH_USER@$SSH_HOST:/tmp/"
+            printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "sudo -S -p '' bash /tmp/site_deploy.sh $n"
+          done
+
+      - name: Dışarıdan kontrol
+        run: |
+          curl -sk -o /dev/null -w "Panel https://panel.dolphinotel.com:8083 : HTTP %{http_code}\n" https://panel.dolphinotel.com:8083/ || true
+          curl -s -o /dev/null -w "https://dolphinotel.com : HTTP %{http_code}\n" https://dolphinotel.com/ || true
+          curl -s -o /dev/null -w "http://dolphinotel.com : HTTP %{http_code}\n" http://dolphinotel.com/ || true

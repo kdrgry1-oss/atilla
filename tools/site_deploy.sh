@@ -1,102 +1,68 @@
 #!/usr/bin/env bash
-# Sunucuda (root) çalışır: /tmp/site-<ad>.tgz paketini /data/sites/<ad> altına açar ve siteyi
-# nginx konteyneriyle yayınlar. Coolify'ın Traefik yönlendiricisi alan adına göre yönlendirir, SSL alır.
+# Sunucuda (root) çalışır: /tmp/site-<ad>.tgz paketini HestiaCP'de <ad> kullanıcısının web alanına açar.
+# İlk seferde Hestia kullanıcısını ve web alanını (www + önizleme takma adıyla) oluşturur, Let's Encrypt SSL alır.
+# Panelden yapılan değişiklikler (ör. eklenen dosyalar) public_html dışında korunur.
 # Kullanım: bash site_deploy.sh <ad>
 set -euo pipefail
 NAME="${1:?site adı}"
 PKG="/tmp/site-$NAME.tgz"
-DIR="/data/sites/$NAME"
-mkdir -p "$DIR.new"
-tar -xzf "$PKG" -C "$DIR.new"
-rm -rf "$DIR.old"; [ -d "$DIR" ] && mv "$DIR" "$DIR.old"; mv "$DIR.new" "$DIR"; rm -rf "$DIR.old" "$PKG"
+export PATH="/usr/local/hestia/bin:$PATH"
+[ -x /usr/local/hestia/bin/v-add-web-domain ] || { echo "!! HestiaCP kurulu değil"; exit 1; }
 
-docker network inspect coolify >/dev/null 2>&1 || docker network create coolify >/dev/null
+TMP=$(mktemp -d); trap 'rm -rf "$TMP" "$PKG"' EXIT
+tar -xzf "$PKG" -C "$TMP"
+read -r DOMAIN ALIASES PREVIEW < <(python3 - "$TMP/site.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+d = c.get("domains", [])
+print(d[0] if d else "-", ",".join(d[1:]) or "-", c.get("preview_host") or "-")
+PY
+)
+[ "$DOMAIN" = "-" ] && { echo "!! site.json'da alan adı yok"; exit 1; }
 
-# Coolify yönlendiricisi (Traefik) çalışmıyorsa Coolify'ın standart ayarıyla başlat.
-if ! docker ps --format '{{.Names}}' | grep -qx coolify-proxy; then
-  echo "▶ Coolify yönlendiricisi (Traefik) başlatılıyor"
-  mkdir -p /data/coolify/proxy/dynamic
-  [ -f /data/coolify/proxy/docker-compose.yml ] || cat > /data/coolify/proxy/docker-compose.yml <<'YML'
-name: coolify-proxy
-networks:
-  coolify:
-    external: true
-services:
-  traefik:
-    container_name: coolify-proxy
-    image: 'traefik:v3.1'
-    restart: unless-stopped
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    networks:
-      - coolify
-    ports:
-      - '80:80'
-      - '443:443'
-      - '443:443/udp'
-    healthcheck:
-      test: 'wget -qO- http://localhost:80/ping || exit 1'
-      interval: 4s
-      timeout: 2s
-      retries: 5
-    volumes:
-      - '/var/run/docker.sock:/var/run/docker.sock:ro'
-      - '/data/coolify/proxy:/traefik'
-    command:
-      - '--ping=true'
-      - '--ping.entrypoint=http'
-      - '--api.dashboard=true'
-      - '--api.insecure=false'
-      - '--entrypoints.http.address=:80'
-      - '--entrypoints.https.address=:443'
-      - '--entrypoints.http.http.encodequerysemicolons=true'
-      - '--entryPoints.http.http2.maxConcurrentStreams=50'
-      - '--entrypoints.https.http.encodequerysemicolons=true'
-      - '--entryPoints.https.http2.maxConcurrentStreams=50'
-      - '--entrypoints.https.http3'
-      - '--providers.file.directory=/traefik/dynamic/'
-      - '--providers.file.watch=true'
-      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'
-      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'
-      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'
-      - '--providers.docker=true'
-      - '--providers.docker.exposedbydefault=false'
-    labels:
-      - traefik.enable=true
-      - coolify.managed=true
-      - coolify.proxy=true
-YML
-  docker compose -f /data/coolify/proxy/docker-compose.yml up -d
+# Hestia kullanıcısı: site adından (harf/rakam, en çok 16)
+U=$(echo "$NAME" | tr -cd 'a-z0-9' | cut -c1-16)
+ADMIN_USER=$(grep -l "^ROLE='admin'" /usr/local/hestia/data/users/*/user.conf | head -1 | xargs dirname | xargs basename)
+EMAIL=$(sed -n "s/^CONTACT='\(.*\)'/\1/p" "/usr/local/hestia/data/users/$ADMIN_USER/user.conf")
+if ! v-list-user "$U" >/dev/null 2>&1; then
+  v-add-user "$U" "$(openssl rand -base64 24)" "$EMAIL" default >/dev/null
+  echo "▶ Hestia kullanıcısı açıldı: $U (panelden '$ADMIN_USER' ile yönetilir)"
 fi
-
-DOMAINS=$(python3 -c "import json;print(' '.join(json.load(open('$DIR/site.json')).get('domains',[])))")
-PREVIEW=$(python3 -c "import json;print(json.load(open('$DIR/site.json')).get('preview_host',''))")
-rule() { local r=""; for h in "$@"; do r="${r:+$r || }Host(\`$h\`)"; done; echo "$r"; }
-R_MAIN=$(rule $DOMAINS)
-R_PREV=$(rule $PREVIEW)
-C="site-$NAME"
-docker rm -f "$C" >/dev/null 2>&1 || true
-args=(-d --name "$C" --restart unless-stopped --network coolify --memory 64m
-  -v "$DIR/html:/usr/share/nginx/html:ro" -v "$DIR/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
-  -l traefik.enable=true -l traefik.docker.network=coolify
-  -l "traefik.http.services.$C.loadbalancer.server.port=80"
-  -l "traefik.http.middlewares.$C-https.redirectscheme.scheme=https"
-  -l "traefik.http.middlewares.$C-www.redirectregex.regex=^https?://www\\.(.+)"
-  -l "traefik.http.middlewares.$C-www.redirectregex.replacement=https://\${1}"
-  -l "traefik.http.middlewares.$C-www.redirectregex.permanent=true")
-for k in main prev; do
-  if [ "$k" = main ]; then R="$R_MAIN"; else R="$R_PREV"; fi
-  [ -z "$R" ] && continue
-  args+=(-l "traefik.http.routers.$C-$k-http.rule=$R" -l "traefik.http.routers.$C-$k-http.entrypoints=http"
-         -l "traefik.http.routers.$C-$k-http.middlewares=$C-https"
-         -l "traefik.http.routers.$C-$k-http.service=$C"
-         -l "traefik.http.routers.$C-$k-https.rule=$R" -l "traefik.http.routers.$C-$k-https.entrypoints=https"
-         -l "traefik.http.routers.$C-$k-https.tls=true" -l "traefik.http.routers.$C-$k-https.tls.certresolver=letsencrypt"
-         -l "traefik.http.routers.$C-$k-https.service=$C")
+if ! v-list-web-domain "$U" "$DOMAIN" >/dev/null 2>&1; then
+  v-add-web-domain "$U" "$DOMAIN" >/dev/null   # www.<alan> takma adını kendisi ekler
+  echo "▶ Web alanı açıldı: $DOMAIN"
+fi
+ALL="$DOMAIN"
+for a in ${ALIASES//,/ } ${PREVIEW}; do
+  [ "$a" = "-" ] && continue
+  ALL="$ALL $a"
+  v-list-web-domain "$U" "$DOMAIN" plain | grep -qw "$a" || v-add-web-domain-alias "$U" "$DOMAIN" "$a" no >/dev/null 2>&1 || true
 done
-args+=(-l "traefik.http.routers.$C-main-https.middlewares=$C-www")
-docker run "${args[@]}" nginx:1.27-alpine >/dev/null
-sleep 3
-docker ps --filter "name=$C" --format '  {{.Names}}: {{.Status}}'
-code=$(docker exec "$C" wget -qO- -S http://127.0.0.1/ 2>&1 | grep -m1 -oE 'HTTP/[0-9.]+ [0-9]+' || true)
-echo "✔ $NAME yayında (içeriden: ${code:-?}). Önizleme: https://$PREVIEW  Alan adları: $DOMAINS"
+
+DOCROOT="/home/$U/web/$DOMAIN/public_html"
+rsync -a --delete "$TMP/html/" "$DOCROOT/"
+chown -R "$U:$U" "$DOCROOT"
+echo "✔ Dosyalar yüklendi: $DOCROOT ($(find "$DOCROOT" -type f | wc -l) dosya)"
+
+# SSL: yoksa al. Önce tüm adlarla, olmazsa yalnız çözülebilen adlarla.
+SSL=$(v-list-web-domain "$U" "$DOMAIN" json | python3 -c "import json,sys;d=json.load(sys.stdin);print(list(d.values())[0].get('SSL','no'))")
+if [ "$SSL" != "yes" ]; then
+  ok=""
+  for h in $ALL; do
+    ip=$(getent ahostsv4 "$h" | awk 'NR==1{print $1}')
+    [ "$ip" = "$(curl -s -4 https://ifconfig.me)" ] && ok="$ok $h"
+  done
+  echo "▶ SSL için çözülen adlar:${ok:- yok}"
+  if [ -n "$ok" ]; then
+    main=$(echo $ok | awk '{print $1}'); rest=$(echo $ok | cut -s -d' ' -f2- | tr ' ' ',')
+    if [ "$main" = "$DOMAIN" ]; then
+      v-add-letsencrypt-domain "$U" "$DOMAIN" "$rest" >/dev/null 2>&1 && v-add-web-domain-ssl-force "$U" "$DOMAIN" >/dev/null 2>&1 \
+        && echo "✔ SSL alındı ($ok)" || echo "!! SSL alınamadı; DNS yayılınca tekrar çalıştırın"
+    else
+      echo "!! $DOMAIN henüz bu sunucuya çözülmüyor; SSL DNS yayılınca alınacak (iş akışını tekrar çalıştırın)"
+    fi
+  fi
+else
+  echo "✔ SSL zaten var"
+fi
+echo "✔ $NAME yayında: https://$DOMAIN  (önizleme: http://$PREVIEW)"
