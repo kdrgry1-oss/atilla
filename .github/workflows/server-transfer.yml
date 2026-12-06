@@ -78,7 +78,7 @@ jobs:
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
             echo "İçe aktarılıyor: $FILE ($(du -h "$f" | cut -f1))"
-            (cd /root && /usr/local/hestia/bin/v-import-cpanel "$f" no) > "$log" 2>&1; rc=$?
+            (cd /root && export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb PATH="$PATH:/usr/local/hestia/bin" && /usr/local/hestia/bin/v-import-cpanel "$f" no) > "$log" 2>&1; rc=$?
             chmod 600 "$log"
             grep -viE 'pass|md5|shadow|grant|hash|secret|token' "$log" | sed 's/\x1b\[[0-9;]*m//g' | tail -60
             echo "çıkış kodu: $rc"
