@@ -1,26 +1,13 @@
 {
   "name": "dolphinotel",
-  "domains": [
-    "dolphinotel.com",
-    "www.dolphinotel.com"
-  ],
+  "domains": ["dolphinotel.com", "www.dolphinotel.com"],
   "preview_host": "dolphinotel.5.180.186.60.sslip.io",
   "images": [
-    {
-      "out": "hero-1",
-      "query": "Kumkapı Istanbul"
-    },
-    {
-      "out": "hero-2",
-      "query": "Sultan Ahmed Mosque Istanbul exterior"
-    },
-    {
-      "out": "hero-3",
-      "query": "Hagia Sophia Istanbul"
-    },
-    {
-      "out": "hero-4",
-      "query": "Grand Bazaar Istanbul interior"
-    }
+    {"out": "hero", "query": "Sultan Ahmed Mosque dusk Istanbul", "ratio": 1.78, "width": 2000},
+    {"out": "kumkapi", "query": "Kumkapı Istanbul", "ratio": 0.8, "width": 900},
+    {"out": "ayasofya", "query": "Hagia Sophia Istanbul", "ratio": 1.33, "width": 1100},
+    {"out": "carsi", "query": "Grand Bazaar Istanbul interior", "ratio": 0.8, "width": 900},
+    {"out": "sokak", "query": "Sultanahmet street old houses Istanbul", "ratio": 1.33, "width": 1100},
+    {"out": "bogaz", "query": "Bosphorus view Istanbul sunset", "ratio": 1.33, "width": 1100}
   ]
 }

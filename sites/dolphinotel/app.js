@@ -1,11 +1,23 @@
-(function(){
-  var t=document.querySelector('.track'),d=document.querySelectorAll('.dots button');
-  if(!t||!d.length)return;
-  function at(){return Math.round(t.scrollLeft/t.clientWidth)}
-  function mark(){var i=at();d.forEach(function(b,j){b.setAttribute('aria-current',i===j?'true':'false')})}
-  d.forEach(function(b,j){b.addEventListener('click',function(){t.scrollTo({left:j*t.clientWidth,behavior:'smooth'})})});
-  t.addEventListener('scroll',function(){window.requestAnimationFrame(mark)},{passive:true});
-  var n=d.length,stop=false;
-  t.addEventListener('pointerdown',function(){stop=true});
-  setInterval(function(){if(stop||document.hidden)return;var i=(at()+1)%n;t.scrollTo({left:i*t.clientWidth,behavior:'smooth'})},6500);
+(function () {
+  var h = document.getElementById('hdr');
+  var fl = document.querySelector('.float');
+  function onScroll() {
+    h.classList.toggle('solid', window.scrollY > 40);
+    if (fl) fl.classList.toggle('show', window.scrollY > window.innerHeight * 0.75);
+  }
+  onScroll(); window.addEventListener('scroll', onScroll, { passive: true });
+  var y = document.getElementById('y'); if (y) y.textContent = new Date().getFullYear();
+  var f = document.getElementById('book'); if (!f) return;
+  var d = new Date(), iso = function (x) { return x.toISOString().slice(0, 10); };
+  var i = f.elements['in'], o = f.elements['out'];
+  i.min = iso(d); i.value = iso(d); d.setDate(d.getDate() + 1); o.min = iso(d); o.value = iso(d);
+  i.addEventListener('change', function () {
+    var n = new Date(i.value); n.setDate(n.getDate() + 1); o.min = iso(n); if (o.value <= i.value) o.value = iso(n);
+  });
+  var fmt = function (v) { var p = v.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; };
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = f.dataset.msg.replace('{g}', f.elements['g'].value).replace('{i}', fmt(i.value)).replace('{o}', fmt(o.value));
+    window.open('https://wa.me/905326210156?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  });
 })();

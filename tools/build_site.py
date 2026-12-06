@@ -28,7 +28,7 @@ def commons_image(query):
     q = urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
         "gsrsearch": f"{query} filetype:bitmap", "gsrlimit": 25, "prop": "imageinfo",
-        "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1800})
+        "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 2200})
     pages = (get(f"https://commons.wikimedia.org/w/api.php?{q}").get("query") or {}).get("pages") or {}
     for p in sorted(pages.values(), key=lambda x: x.get("index", 99)):
         ii = (p.get("imageinfo") or [{}])[0]
@@ -88,7 +88,8 @@ def main(src, dst):
         if not info:
             print(f"!! görsel bulunamadı: {spec['query']}")
             continue
-        to_webp(get(info["url"], raw=True), target)
+        to_webp(get(info["url"], raw=True), target, ratio=float(spec.get("ratio", 2.55)),
+                width=int(spec.get("width", 1600)))
         credits.append(info)
         print(f"görsel: {spec['out']} <- {info['title']} ({info['license']})")
     credit_html = ", ".join(
