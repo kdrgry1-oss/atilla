@@ -1,0 +1,66 @@
+name: Siteleri Yayınla
+
+# sites/<ad>/ klasöründeki her statik siteyi derler (görseller Wikimedia Commons'tan, serbest lisanslı)
+# ve sunucuda yayınlar. Coolify'ın yönlendiricisi alan adına göre yönlendirir, SSL'i otomatik alır.
+# Elle: Actions → "Siteleri Yayınla" → Run workflow (boş bırakılırsa tüm siteler).
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Yalnız bu site (boş = hepsi)"
+        required: false
+  push:
+    branches: ["claude/jolly-turing-ukpvhy"]
+    paths: ["sites/**", "tools/build_site.py", "tools/site_deploy.sh", ".github/workflows/sites-deploy.yml"]
+
+concurrency:
+  group: sites-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Derle
+        run: |
+          pip install -q pillow==11.0.0
+          mkdir -p out
+          for d in sites/*/; do
+            n=$(basename "$d")
+            if [ -n "${{ github.event.inputs.site }}" ] && [ "$n" != "${{ github.event.inputs.site }}" ]; then continue; fi
+            [ -f "$d/site.json" ] || continue
+            python tools/build_site.py "$d" "out/$n"
+            tar -czf "out/site-$n.tgz" -C "out/$n" .
+            echo "$n" >> out/list.txt
+          done
+          du -sh out/*.tgz
+      - name: Sunucuya yayınla
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=20"
+          sshpass -e scp $SSH_OPTS tools/site_deploy.sh out/site-*.tgz "$SSH_USER@$SSH_HOST:/tmp/"
+          for n in $(cat out/list.txt); do
+            printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+              "sudo -S -p '' bash /tmp/site_deploy.sh $n"
+          done
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "sudo -S -p '' rm -f /tmp/site_deploy.sh"
+      - name: Dışarıdan kontrol
+        run: |
+          sleep 25
+          for n in $(cat out/list.txt); do
+            p=$(python -c "import json;print(json.load(open('sites/$n/site.json')).get('preview_host',''))")
+            [ -n "$p" ] && curl -s -o /dev/null -w "$n önizleme https://$p : HTTP %{http_code}\n" "https://$p/" || true
+            [ -n "$p" ] && curl -s -o /dev/null -w "$n önizleme http://$p : HTTP %{http_code}\n" "http://$p/" || true
+          done

@@ -1,0 +1,26 @@
+{
+  "name": "dolphinotel",
+  "domains": [
+    "dolphinotel.com",
+    "www.dolphinotel.com"
+  ],
+  "preview_host": "dolphinotel.5.180.186.60.sslip.io",
+  "images": [
+    {
+      "out": "hero-1",
+      "query": "Kumkapı Istanbul"
+    },
+    {
+      "out": "hero-2",
+      "query": "Sultan Ahmed Mosque Istanbul exterior"
+    },
+    {
+      "out": "hero-3",
+      "query": "Hagia Sophia Istanbul"
+    },
+    {
+      "out": "hero-4",
+      "query": "Grand Bazaar Istanbul interior"
+    }
+  ]
+}

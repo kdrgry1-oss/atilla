@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://dolphinotel.com/sitemap.xml
