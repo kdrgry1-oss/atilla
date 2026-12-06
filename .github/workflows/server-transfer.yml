@@ -49,7 +49,7 @@ jobs:
           FILE: ${{ inputs.file }}
         run: |
           case "$ACTION" in open|list|import|close|diag) ;; *) echo "::error::geçersiz action"; exit 1;; esac
-          [[ "$FROM_IP" =~ ^[0-9.]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
+          [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
           {
