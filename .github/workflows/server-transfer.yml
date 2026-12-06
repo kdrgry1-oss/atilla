@@ -75,7 +75,7 @@ jobs:
             echo "== tasima giriş denemeleri =="; grep -h "tasima" /var/log/auth.log 2>/dev/null | grep -vE "sudo|useradd|usermod" | tail -15
             echo "== fail2ban =="; fail2ban-client status 2>/dev/null | tail -2; fail2ban-client status sshd 2>/dev/null | grep -i "banned ip" ;;
           import)
-            f="$IN/$FILE"; [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
+            f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
             echo "İçe aktarılıyor: $FILE ($(du -h "$f" | cut -f1))"
             (cd /root && /usr/local/hestia/bin/v-import-cpanel "$f" no) > "$log" 2>&1; rc=$?
@@ -96,7 +96,7 @@ jobs:
           close)
             userdel -r tasima 2>/dev/null; echo "Alıcı kullanıcı ve kalan yedekler silindi." ;;
           esac
-          echo "== Gelen yedekler =="; ls -la "$IN" 2>/dev/null | awk 'NR>1 && $9 !~ /^\.\.?$/ {print $5, $9}'
+          echo "== Gelen yedekler =="; find /home/tasima -maxdepth 4 -type f ! -path "*/.ssh/*" ! -name ".*" -printf "%s %p\n" 2>/dev/null
           echo "== Boş disk =="; df -h / | tail -1
           EOF
           } > job.sh
