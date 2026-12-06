@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "open | list | import | diag | close"
+        description: "open | list | import | diag | webcheck | close"
         required: true
         default: list
       keys:
@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -74,6 +74,29 @@ jobs:
           diag)
             echo "== tasima giriş denemeleri =="; grep -h "tasima" /var/log/auth.log 2>/dev/null | grep -vE "sudo|useradd|usermod" | tail -15
             echo "== fail2ban =="; fail2ban-client status 2>/dev/null | tail -2; fail2ban-client status sshd 2>/dev/null | grep -i "banned ip" ;;
+          webcheck)
+            echo "== PHP =="; ls /etc/php/ 2>/dev/null; php -v 2>/dev/null | head -1
+            for u in drmehmetcifci estorilcosmetic hhsbilisim imnivo roof; do
+              for d in $(/usr/local/hestia/bin/v-list-web-domains "$u" plain 2>/dev/null | cut -f1); do
+                r="/home/$u/web/$d/public_html"
+                echo "################ $u / $d"
+                echo "-- web ayarı:"; /usr/local/hestia/bin/v-list-web-domain "$u" "$d" shell 2>/dev/null | grep -E "^(ALIAS|BACKEND|TEMPLATE|SSL):" 
+                echo "-- dosya sayısı: $(find "$r" -type f 2>/dev/null | wc -l), boyut: $(du -sh "$r" 2>/dev/null | cut -f1), sahibi: $(stat -c %U "$r" 2>/dev/null)"
+                echo "-- .htaccess şüpheli satırlar:"; grep -nEi "AddHandler|SetHandler|php_value|php_flag|LiteSpeed|lsapi|suPHP|x-httpd|AddType application/x-httpd" "$r/.htaccess" 2>/dev/null | head -10
+                [ -f "$r/.user.ini" ] && { echo "-- .user.ini:"; head -5 "$r/.user.ini"; }
+                if [ -f "$r/wp-config.php" ]; then
+                  echo "-- wp-config:"; grep -E "define\(\s*'(DB_NAME|DB_USER|DB_HOST|WP_HOME|WP_SITEURL|WP_CACHE)'" "$r/wp-config.php"; grep -E '^\$table_prefix' "$r/wp-config.php"
+                  dbn=$(php -r 'include_once "/dev/null"; $c=file_get_contents($argv[1]); preg_match("/DB_NAME.\s*,\s*.([^\x27\x22]+)/",$c,$m); echo $m[1]??"";' "$r/wp-config.php")
+                  dbu=$(php -r '$c=file_get_contents($argv[1]); preg_match("/DB_USER.\s*,\s*.([^\x27\x22]+)/",$c,$m); echo $m[1]??"";' "$r/wp-config.php")
+                  dbp=$(php -r '$c=file_get_contents($argv[1]); preg_match("/DB_PASSWORD.\s*,\s*[\x27\x22](.*?)[\x27\x22]\s*\)/",$c,$m); echo $m[1]??"";' "$r/wp-config.php")
+                  if mysql -u"$dbu" -p"$dbp" -e "select 1" "$dbn" >/dev/null 2>&1; then echo "-- veritabanı bağlantısı: OK ($dbu -> $dbn, $(mysql -N -u"$dbu" -p"$dbp" "$dbn" -e 'select count(*) from information_schema.tables where table_schema=database()' 2>/dev/null) tablo)"; else echo "-- veritabanı bağlantısı: HATA ($dbu -> $dbn)"; fi
+                  unset dbp
+                fi
+                echo "-- apache hata kaydı:"; tail -n 6 "/var/log/apache2/domains/$d.error.log" 2>/dev/null | cut -c1-300
+                echo "-- php-fpm hata kaydı:"; grep -h "$u" /var/log/php*-fpm.log 2>/dev/null | tail -3
+              done
+              echo "== $u mail dizini: $(du -sh /home/$u/mail 2>/dev/null | cut -f1), ileti sayısı: $(find /home/$u/mail -type f -path '*/cur/*' -o -type f -path '*/new/*' 2>/dev/null | wc -l)"
+            done ;;
           import)
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
