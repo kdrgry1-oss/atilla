@@ -76,7 +76,7 @@ def main(src, dst):
     cfg = json.loads((src / "site.json").read_text())
     if dst.exists():
         shutil.rmtree(dst)
-    shutil.copytree(src, dst / "html", ignore=shutil.ignore_patterns("site.json"))
+    shutil.copytree(src, dst / "html", ignore=shutil.ignore_patterns("site.json", "src"))
     img_dir = dst / "html" / "img"
     img_dir.mkdir(exist_ok=True)
     credits = []

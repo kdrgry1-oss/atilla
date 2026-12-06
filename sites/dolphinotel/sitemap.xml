@@ -1,5 +1,120 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://dolphinotel.com/</loc></url>
-  <url><loc>https://dolphinotel.com/en/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://dolphinotel.com/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/en/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/ru/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/uk/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/de/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/ar/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/fa/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dolphinotel.com/he/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://dolphinotel.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dolphinotel.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dolphinotel.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://dolphinotel.com/uk/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dolphinotel.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dolphinotel.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://dolphinotel.com/ar/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://dolphinotel.com/fa/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://dolphinotel.com/he/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dolphinotel.com/en/"/>
+  </url>
 </urlset>
