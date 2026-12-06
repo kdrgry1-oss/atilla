@@ -37,6 +37,8 @@ jobs:
           echo "== Mail için: ters DNS (PTR) =="
           ip=$(curl -s -4 https://ifconfig.me); getent hosts "$ip" || echo "PTR kaydı yok"
           echo "== Dinlenen portlar =="; ss -ltnp | awk 'NR>1{print $4}' | sort -u
+          echo "== Hestia içe aktarma araçları =="; ls /usr/local/hestia/bin/ 2>/dev/null | grep -i import; /usr/local/hestia/bin/v-list-sys-hestia-updates 2>/dev/null | head -5
+          echo "== Paneldeki kullanıcılar =="; /usr/local/hestia/bin/v-list-users plain 2>/dev/null | cut -f1
           EOF
           sshpass -e scp $SSH_OPTS info.sh "$SSH_USER@$SSH_HOST:/tmp/server_info.sh"
           printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
