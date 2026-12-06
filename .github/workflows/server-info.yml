@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq sshpass >/dev/null
           SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
-          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "sudo -S -p '' bash -s" <<'EOF'
+          cat > info.sh <<'EOF'
           echo "== CPU ==";  nproc
           echo "== RAM ==";  free -h
           echo "== Diskler ve bölümler =="; lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
@@ -38,3 +38,6 @@ jobs:
           ip=$(curl -s -4 https://ifconfig.me); getent hosts "$ip" || echo "PTR kaydı yok"
           echo "== Dinlenen portlar =="; ss -ltnp | awk 'NR>1{print $4}' | sort -u
           EOF
+          sshpass -e scp $SSH_OPTS info.sh "$SSH_USER@$SSH_HOST:/tmp/server_info.sh"
+          printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
+            "sudo -S -p '' bash /tmp/server_info.sh; rm -f /tmp/server_info.sh"
