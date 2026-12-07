@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -207,6 +207,23 @@ jobs:
             ss -ltn | grep -E ':(25|465|587|993|995|143|110) ' | awk '{print "dinleniyor:",$4}'
             echo "exim kuyruğu: $(exim -bpc 2>/dev/null)"
             tail -n 5 /var/log/exim4/mainlog 2>/dev/null | cut -c1-200 ;;
+          ssl)
+            export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb
+            for pair in imnivo:imnivo.com roof:roofcommerce.com.tr estorilcosmetic:estorilcosmetic.com hhsbilisim:hhselektronikguvenliksistemlerias.com drmehmetcifci:drmehmetcifci.com; do
+              u=${pair%%:*}; d=${pair#*:}
+              ip=$(dig +short A $d @1.1.1.1 | tail -1)
+              if [ "$ip" != "5.180.186.60" ]; then echo "$d: DNS henüz burada değil ($ip) — atlandı"; continue; fi
+              al=$($BIN/v-list-web-domain $u $d plain | cut -f2)
+              wip=$(dig +short A www.$d @1.1.1.1 | tail -1)
+              [ "$wip" = "5.180.186.60" ] && aliases="www.$d" || aliases=""
+              $BIN/v-delete-web-domain-ssl $u $d no >/dev/null 2>&1
+              if $BIN/v-add-letsencrypt-domain $u $d "$aliases" 2>&1 | tail -2; then :; fi
+              echo "$d web: $(echo | openssl s_client -connect 127.0.0.1:443 -servername $d 2>/dev/null | openssl x509 -noout -issuer -enddate 2>/dev/null | tr '\n' ' ')"
+              if $BIN/v-list-mail-domain $u $d >/dev/null 2>&1; then
+                mip=$(dig +short A mail.$d @1.1.1.1 | tail -1)
+                if [ "$mip" = "5.180.186.60" ]; then $BIN/v-add-letsencrypt-domain $u $d "" yes 2>&1 | tail -2; echo "$d posta SSL: istendi"; else echo "$d: mail.$d burada değil, posta SSL atlandı"; fi
+              fi
+            done ;;
           renumber)
             db=drmehmetcifci_mehmet; M="mysql -N"
             bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M)-renumber.sql.gz
