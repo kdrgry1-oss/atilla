@@ -247,7 +247,7 @@ jobs:
                 while IFS= read -r m; do
                   rel=${m#"$ddir"}; dir=$(dirname "$rel"); base=$(basename "$m"); key=${base%%:*}
                   dest="/home/$u/mail/$d/$dir"
-                  if ls "/home/$u/mail/$d/$(dirname "$dir")"/{cur,new}/"$key"* >/dev/null 2>&1; then skipped=$((skipped+1)); continue; fi
+                  md="/home/$u/mail/$d/$(dirname "$dir")"; if find "$md/cur" "$md/new" -maxdepth 1 -name "$key*" 2>/dev/null | grep -q .; then skipped=$((skipped+1)); continue; fi
                   mkdir -p "$dest"; cp -p "$m" "$dest/$base"; added=$((added+1))
                 done < <(find "$ddir" -type f \( -path '*/cur/*' -o -path '*/new/*' \))
                 chown -R "$u:mail" "/home/$u/mail/$d"
