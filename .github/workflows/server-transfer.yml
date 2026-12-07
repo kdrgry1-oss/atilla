@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -143,6 +143,42 @@ jobs:
             echo "== durum dağılımı =="; mysql -N -e "select status,count(*) from $db.wp_actionscheduler_actions group by status"
             echo "== motorlar (MyISAM olanlar) =="; mysql -N -e "select table_name from information_schema.tables where table_schema='$db' and engine<>'InnoDB'" | head
             echo "== MariaDB =="; mysql -N -e "select version(); show variables like 'innodb_buffer_pool_size'" ;;
+          dbfix)
+            db=drmehmetcifci_mehmet; M="mysql -N"
+            install -d -m 700 /root/db-yedek
+            bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M).sql.gz
+            mysqldump --single-transaction --quick "$db" | gzip > "$bk" && chmod 600 "$bk" && echo "Önce yedek alındı: $bk ($(du -h "$bk" | cut -f1))" || { echo "Yedek alınamadı, durdu"; exit 1; }
+            $M -e "KILL QUERY $( $M -e "select id from information_schema.processlist where db='$db' and command<>'Sleep' and time>20 limit 1" || echo 0)" 2>/dev/null
+            addpk(){ t=$1; c=$2
+              ex=$($M -e "select count(*) from information_schema.statistics where table_schema='$db' and table_name='$t' and index_name='PRIMARY'")
+              [ "$ex" = 0 ] || { echo "$t: zaten birincil anahtar var"; return; }
+              dup=$($M -e "select count(*) from (select $c from $db.$t group by $c having count(*)>1) x")
+              zero=$($M -e "select count(*) from $db.$t where $c=0 or $c is null")
+              if [ "$dup" = 0 ] && [ "$zero" = 0 ]; then
+                $M -e "ALTER TABLE $db.$t MODIFY $c bigint(20) unsigned NOT NULL AUTO_INCREMENT, ADD PRIMARY KEY ($c)" && echo "$t: birincil anahtar eklendi ($c)"
+              else echo "$t: ATLANDI (tekrarlı=$dup, sıfır=$zero)"; fi; }
+            addidx(){ t=$1; n=$2; cols=$3
+              ex=$($M -e "select count(*) from information_schema.statistics where table_schema='$db' and table_name='$t' and index_name='$n'")
+              [ "$ex" = 0 ] && $M -e "ALTER TABLE $db.$t ADD INDEX $n ($cols)" && echo "$t: indeks $n eklendi"; }
+            addpk wp_actionscheduler_actions action_id
+            addpk wp_actionscheduler_claims claim_id
+            addpk wp_actionscheduler_groups group_id
+            addpk wp_actionscheduler_logs log_id
+            addidx wp_actionscheduler_actions hook_status_scheduled_date_gmt "hook(163),status,scheduled_date_gmt"
+            addidx wp_actionscheduler_actions status_scheduled_date_gmt "status,scheduled_date_gmt"
+            addidx wp_actionscheduler_actions scheduled_date_gmt "scheduled_date_gmt"
+            addidx wp_actionscheduler_actions args "args"
+            addidx wp_actionscheduler_actions group_id "group_id"
+            addidx wp_actionscheduler_actions last_attempt_gmt "last_attempt_gmt"
+            addidx wp_actionscheduler_actions claim_id_status_scheduled_date_gmt "claim_id,status,scheduled_date_gmt"
+            addidx wp_actionscheduler_groups slug "slug(191)"
+            addidx wp_actionscheduler_logs action_id "action_id"
+            addidx wp_actionscheduler_logs log_date_gmt "log_date_gmt"
+            for t in wp_aioseo_cache wp_aioseo_notifications wp_aioseo_posts wp_eg_grids wp_eg_item_elements wp_eg_item_skins wp_eg_navigation_skins wp_litespeed_url wp_revslider_css wp_revslider_css_bkp wp_revslider_layer_animations wp_revslider_layer_animations_bkp wp_revslider_navigations wp_revslider_navigations_bkp wp_revslider_sliders wp_revslider_sliders_bkp wp_revslider_slides wp_revslider_slides_bkp wp_revslider_static_slides wp_revslider_static_slides_bkp; do addpk $t id; done
+            addidx wp_aioseo_posts ndx_aioseo_posts_post_id "post_id"
+            addidx wp_aioseo_cache ndx_aioseo_cache_key "\`key\`(191)"
+            d=drmehmetcifci.com
+            curl -sk -m 60 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-admin şimdi: %{http_code} %{time_total}s\n" https://$d/wp-admin/ ;;
           import)
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
