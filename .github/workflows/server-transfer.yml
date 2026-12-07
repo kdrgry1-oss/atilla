@@ -187,7 +187,7 @@ jobs:
             for u in drmehmetcifci estorilcosmetic hhsbilisim imnivo roof; do
               for d in $($BIN/v-list-mail-domains $u plain 2>/dev/null | cut -f1); do
                 echo "== $u / $d posta =="
-                $BIN/v-list-mail-domain-dkim-dns $u $d plain 2>/dev/null | cut -f1,2,4
+                $BIN/v-list-mail-domain-dkim-dns $u $d plain 2>/dev/null | tr "\t" "|"
               done
               for d in $($BIN/v-list-dns-domains $u plain 2>/dev/null | cut -f1); do
                 echo "== $u / $d DNS bölgesi (Hestia) =="
