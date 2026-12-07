@@ -129,6 +129,12 @@ jobs:
             echo "== dış bağlantı testi =="; curl -s -m 10 -o /dev/null -w "api.wordpress.org: %{http_code} %{time_total}s\n" https://api.wordpress.org/ || echo "api.wordpress.org erişilemedi"
             grep -h "wpforms_tasks_meta" /home/drmehmetcifci/web/$d/public_html/error_log 2>/dev/null | head -2 | cut -c1-160 ;;
           dbcheck)
+            echo "== indeksi olmayan tablo sayısı / toplam (veritabanı başına) =="
+            for d in drmehmetcifci_mehmet estorilcosmetic_wp estorilcosmetic_estoril hhsbilisim_hhs; do
+              t=$(mysql -N -e "select count(*) from information_schema.tables where table_schema='$d'" 2>/dev/null)
+              z=$(mysql -N -e "select count(*) from information_schema.tables t where table_schema='$d' and not exists (select 1 from information_schema.statistics s where s.table_schema=t.table_schema and s.table_name=t.table_name)" 2>/dev/null)
+              echo "$d: $z / $t  (wp_posts indeksleri: $(mysql -N -e "select count(distinct index_name) from information_schema.statistics where table_schema='$d' and table_name like '%_posts'" 2>/dev/null))"
+            done
             db=drmehmetcifci_mehmet
             echo "== çalışan sorgular =="; mysql -N -e "select id,time,state,left(info,120) from information_schema.processlist where db='$db' and command<>'Sleep'"
             echo "== en büyük tablolar =="; mysql -N -e "select table_name, table_rows, round((data_length+index_length)/1048576,1) mb, engine from information_schema.tables where table_schema='$db' order by data_length+index_length desc limit 8"
