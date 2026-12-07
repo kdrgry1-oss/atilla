@@ -216,8 +216,13 @@ jobs:
               al=$($BIN/v-list-web-domain $u $d plain | cut -f2)
               wip=$(dig +short A www.$d @1.1.1.1 | tail -1)
               [ "$wip" = "5.180.186.60" ] && aliases="www.$d" || aliases=""
-              $BIN/v-delete-web-domain-ssl $u $d no >/dev/null 2>&1
-              if $BIN/v-add-letsencrypt-domain $u $d "$aliases" 2>&1 | tail -2; then :; fi
+              le=$($BIN/v-list-web-domain $u $d shell 2>/dev/null | awk '$1=="LETSENCRYPT:"{print $2}')
+              if [ "$le" = "yes" ]; then echo "$d: Let's Encrypt zaten var"; else
+                $BIN/v-delete-web-domain-ssl $u $d no >/dev/null 2>&1
+                echo "-- $d web alanı:"; $BIN/v-list-web-domain $u $d shell 2>/dev/null | grep -E '^(ALIAS|SSL|LETSENCRYPT|SUSPENDED|PROXY):'
+                $BIN/v-add-letsencrypt-domain $u $d "$aliases" 2>&1 | tail -8
+                tail -n 15 /var/log/hestia/LE-$u-$d.log 2>/dev/null | cut -c1-220
+              fi
               echo "$d web: $(echo | openssl s_client -connect 127.0.0.1:443 -servername $d 2>/dev/null | openssl x509 -noout -issuer -enddate 2>/dev/null | tr '\n' ' ')"
               if $BIN/v-list-mail-domain $u $d >/dev/null 2>&1; then
                 mip=$(dig +short A mail.$d @1.1.1.1 | tail -1)
