@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -229,6 +229,33 @@ jobs:
                 if [ "$mip" = "5.180.186.60" ]; then $BIN/v-add-letsencrypt-domain $u $d "" yes 2>&1 | tail -2; echo "$d posta SSL: istendi"; else echo "$d: mail.$d burada değil, posta SSL atlandı"; fi
               fi
             done ;;
+          keepdelta)
+            f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
+            u=$(echo "$FILE" | sed -E 's/^backup-[^_]+_[^_]+_(.+)\.tar\.gz$/\1/')
+            id "$u" >/dev/null 2>&1 || { echo "Hestia kullanıcısı yok: $u"; exit 1; }
+            mkdir -p /root/guzel-yedek && chmod 700 /root/guzel-yedek
+            mv "$f" /root/guzel-yedek/ && f=/root/guzel-yedek/$FILE && chmod 600 "$f"
+            echo "Yedek saklandı: $f ($(du -h "$f" | cut -f1))"
+            tar tzf "$f" >/dev/null 2>&1 && echo "Arşiv sağlam (tar testi geçti)" || { echo "ARŞİV BOZUK"; exit 1; }
+            t=$(mktemp -d /root/delta.XXXX)
+            tar xzf "$f" -C "$t" --wildcards '*/homedir/mail/*' 2>/dev/null
+            src=$(find "$t" -maxdepth 3 -type d -path '*/homedir/mail' | head -1)
+            added=0; skipped=0
+            if [ -n "$src" ]; then
+              for ddir in "$src"/*/; do
+                d=$(basename "$ddir"); [ -d "/home/$u/mail/$d" ] || continue
+                while IFS= read -r m; do
+                  rel=${m#"$ddir"}; dir=$(dirname "$rel"); base=$(basename "$m"); key=${base%%:*}
+                  dest="/home/$u/mail/$d/$dir"
+                  if ls "/home/$u/mail/$d/$(dirname "$dir")"/{cur,new}/"$key"* >/dev/null 2>&1; then skipped=$((skipped+1)); continue; fi
+                  mkdir -p "$dest"; cp -p "$m" "$dest/$base"; added=$((added+1))
+                done < <(find "$ddir" -type f \( -path '*/cur/*' -o -path '*/new/*' \))
+                chown -R "$u:mail" "/home/$u/mail/$d"
+                for a in $(ls "/home/$u/mail/$d"); do doveadm force-resync -u "$a@$d" '*' 2>/dev/null; done
+              done
+            fi
+            rm -rf "$t"
+            echo "Posta farkı: $added yeni ileti eklendi, $skipped zaten vardı" ;;
           renumber)
             db=drmehmetcifci_mehmet; M="mysql -N"
             bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M)-renumber.sql.gz
