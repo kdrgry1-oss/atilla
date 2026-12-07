@@ -123,8 +123,8 @@ jobs:
             conf=$(grep -l "$d" /etc/php/*/fpm/pool.d/*.conf | head -1); ver=$(echo "$conf" | cut -d/ -f4)
             grep -q request_slowlog_timeout "$conf" || printf 'request_slowlog_timeout = 8s\nslowlog = /var/log/php%s-fpm-slow-%s.log\n' "$ver" "$d" >> "$conf"
             systemctl reload php$ver-fpm; sleep 2
-            curl -sk -m 40 --resolve $d:443:127.0.0.1 -o /dev/null -w "wp-admin: %{http_code} %{time_total}s\n" https://$d/wp-admin/ || true
-            curl -sk -m 40 --resolve $d:443:127.0.0.1 -o /dev/null -w "wp-login: %{http_code} %{time_total}s\n" https://$d/wp-login.php || true
+            curl -sk -m 40 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-admin: %{http_code} %{time_total}s\n" https://$d/wp-admin/ || true
+            curl -sk -m 40 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-login: %{http_code} %{time_total}s\n" https://$d/wp-login.php || true
             sleep 3; echo "== yavaş istek kaydı =="; tail -n 60 /var/log/php$ver-fpm-slow-$d.log 2>/dev/null
             echo "== dış bağlantı testi =="; curl -s -m 10 -o /dev/null -w "api.wordpress.org: %{http_code} %{time_total}s\n" https://api.wordpress.org/ || echo "api.wordpress.org erişilemedi"
             grep -h "wpforms_tasks_meta" /home/drmehmetcifci/web/$d/public_html/error_log 2>/dev/null | head -2 | cut -c1-160 ;;
