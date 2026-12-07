@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -118,6 +118,16 @@ jobs:
             systemctl reload apache2; systemctl reload nginx
             echo "== Çalışan PHP soketleri =="; ls /run/php/ | grep -E "drmehmet|estoril|hhsel|imnivo|roof"
             free -h | head -2 ;;
+          slowlog)
+            d="${FILE%.tar.gz}"; d=drmehmetcifci.com
+            conf=$(grep -l "$d" /etc/php/*/fpm/pool.d/*.conf | head -1); ver=$(echo "$conf" | cut -d/ -f4)
+            grep -q request_slowlog_timeout "$conf" || printf 'request_slowlog_timeout = 8s\nslowlog = /var/log/php%s-fpm-slow-%s.log\n' "$ver" "$d" >> "$conf"
+            systemctl reload php$ver-fpm; sleep 2
+            curl -sk -m 40 --resolve $d:443:127.0.0.1 -o /dev/null -w "wp-admin: %{http_code} %{time_total}s\n" https://$d/wp-admin/ || true
+            curl -sk -m 40 --resolve $d:443:127.0.0.1 -o /dev/null -w "wp-login: %{http_code} %{time_total}s\n" https://$d/wp-login.php || true
+            sleep 3; echo "== yavaş istek kaydı =="; tail -n 60 /var/log/php$ver-fpm-slow-$d.log 2>/dev/null
+            echo "== dış bağlantı testi =="; curl -s -m 10 -o /dev/null -w "api.wordpress.org: %{http_code} %{time_total}s\n" https://api.wordpress.org/ || echo "api.wordpress.org erişilemedi"
+            grep -h "wpforms_tasks_meta" /home/drmehmetcifci/web/$d/public_html/error_log 2>/dev/null | head -2 | cut -c1-160 ;;
           import)
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
