@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -194,6 +194,19 @@ jobs:
                 $BIN/v-list-dns-records $u $d plain 2>/dev/null | awk -F'\t' '{print $2"\t"$3"\t"$4"\t"$5}' | grep -v DKIM | head -40
               done
             done ;;
+          mailfix)
+            export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb
+            d=hhselektronikguvenliksistemlerias.com
+            n=$($BIN/v-list-mail-accounts hhsbilisim $d plain 2>/dev/null | wc -l)
+            if [ "$n" = 0 ] && $BIN/v-list-mail-domain hhsbilisim $d >/dev/null 2>&1; then
+              $BIN/v-delete-mail-domain hhsbilisim $d && echo "$d: boş yerel posta alanı kaldırıldı (posta Google'da kalır)"
+            else echo "$d: posta alanı yok ya da kutu var ($n) — dokunulmadı"; fi
+            for h in gmail-smtp-in.l.google.com mx1.hotmail.com; do
+              timeout 8 bash -c "exec 3<>/dev/tcp/$h/25; head -c 60 <&3" 2>/dev/null && echo " <- $h:25 dışarı açık" || echo "$h:25 dışarı KAPALI";
+            done
+            ss -ltn | grep -E ':(25|465|587|993|995|143|110) ' | awk '{print "dinleniyor:",$4}'
+            echo "exim kuyruğu: $(exim -bpc 2>/dev/null)"
+            tail -n 5 /var/log/exim4/mainlog 2>/dev/null | cut -c1-200 ;;
           renumber)
             db=drmehmetcifci_mehmet; M="mysql -N"
             bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M)-renumber.sql.gz
