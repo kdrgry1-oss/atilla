@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -180,6 +180,25 @@ jobs:
             addidx wp_aioseo_cache ndx_aioseo_cache_key "\`key\`"
             d=drmehmetcifci.com
             curl -sk -m 60 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-admin şimdi: %{http_code} %{time_total}s\n" https://$d/wp-admin/ ;;
+          renumber)
+            db=drmehmetcifci_mehmet; M="mysql -N"
+            bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M)-renumber.sql.gz
+            mysqldump --single-transaction --quick "$db" | gzip > "$bk" && chmod 600 "$bk" && echo "Önce yedek: $bk" || exit 1
+            for id in $($M -e "select id from information_schema.processlist where db='$db' and command<>'Sleep'"); do $M -e "KILL $id" 2>/dev/null; done
+            ren(){ t=$1; c=$2
+              ex=$($M -e "select count(*) from information_schema.statistics where table_schema='$db' and table_name='$t' and index_name='PRIMARY'")
+              [ "$ex" = 0 ] || { echo "$t: zaten birincil anahtar var"; return; }
+              before=$($M -e "select count(*) from $db.$t")
+              $M -e "SET @i=0; UPDATE $db.$t SET $c=(@i:=@i+1) ORDER BY $c; ALTER TABLE $db.$t MODIFY $c bigint(20) unsigned NOT NULL AUTO_INCREMENT, ADD PRIMARY KEY ($c);" \
+                && echo "$t: $before satır yeniden numaralandı, birincil anahtar eklendi (satır sayısı şimdi $($M -e "select count(*) from $db.$t"))"; }
+            ren wp_actionscheduler_groups group_id
+            ren wp_actionscheduler_actions action_id
+            ren wp_actionscheduler_logs log_id
+            ren wp_aioseo_cache id
+            ren wp_aioseo_notifications id
+            d=drmehmetcifci.com
+            curl -sk -m 60 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-admin şimdi: %{http_code} %{time_total}s\n" https://$d/wp-admin/
+            curl -sk -m 60 --resolve $d:443:5.180.186.60 -o /dev/null -w "anasayfa: %{http_code} %{time_total}s\n" https://$d/ ;;
           import)
             f=$(find /home/tasima -maxdepth 4 -type f -name "$FILE" | head -1); [ -n "$f" ] && [ -f "$f" ] || { echo "Dosya yok: $FILE"; exit 1; }
             log="/root/import-${FILE%.tar.gz}.log"
