@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta|maildiag|maildedupe) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -256,6 +256,31 @@ jobs:
             fi
             rm -rf "$t"
             echo "Posta farkı: $added yeni ileti eklendi, $skipped zaten vardı" ;;
+          maildiag|maildedupe)
+            mkdir -p /root/mail-dupes && chmod 700 /root/mail-dupes
+            for pair in imnivo:imnivo.com roof:roofcommerce.com.tr estorilcosmetic:estorilcosmetic.com; do
+              u=${pair%%:*}; d=${pair#*:}; base=/home/$u/mail/$d
+              echo "== $u / $d"
+              find "$base" -maxdepth 3 -type d \( -name cur -o -name new \) | sed "s#$base/##" | sort | head -30
+              find "$base" -type d -name cur | while read -r c; do
+                md=$(dirname "$c")
+                tot=$( { ls "$md/cur"; ls "$md/new" 2>/dev/null; } | wc -l)
+                dup=$( { ls "$md/cur"; ls "$md/new" 2>/dev/null; } | sed 's/:.*//' | sort | uniq -d | wc -l)
+                echo "  ${md#$base/}: $tot dosya, $dup tekrarlı anahtar"
+                if [ "$ACTION" = maildedupe ] && [ "$dup" -gt 0 ]; then
+                  for k in $( { ls "$md/cur"; ls "$md/new" 2>/dev/null; } | sed 's/:.*//' | sort | uniq -d); do
+                    n=0
+                    for fpath in $(ls -1 "$md"/cur/"$k"* "$md"/new/"$k"* 2>/dev/null); do
+                      n=$((n+1)); [ $n -eq 1 ] && continue
+                      dst="/root/mail-dupes/$u/${md#$base/}"; mkdir -p "$dst"; mv "$fpath" "$dst/"
+                    done
+                  done
+                  echo "    -> tekrarlar /root/mail-dupes altına taşındı; şimdi $( { ls "$md/cur"; ls "$md/new" 2>/dev/null; } | wc -l) dosya"
+                fi
+              done
+              [ "$ACTION" = maildedupe ] && for a in $(ls "$base"); do doveadm force-resync -u "$a@$d" '*' 2>/dev/null; done
+              ls -la "$base" | head -8
+            done ;;
           renumber)
             db=drmehmetcifci_mehmet; M="mysql -N"
             bk=/root/db-yedek/$db-$(date +%Y%m%d-%H%M)-renumber.sql.gz
