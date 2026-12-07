@@ -176,7 +176,8 @@ jobs:
             addidx wp_actionscheduler_logs log_date_gmt "log_date_gmt"
             for t in wp_aioseo_cache wp_aioseo_notifications wp_aioseo_posts wp_eg_grids wp_eg_item_elements wp_eg_item_skins wp_eg_navigation_skins wp_litespeed_url wp_revslider_css wp_revslider_css_bkp wp_revslider_layer_animations wp_revslider_layer_animations_bkp wp_revslider_navigations wp_revslider_navigations_bkp wp_revslider_sliders wp_revslider_sliders_bkp wp_revslider_slides wp_revslider_slides_bkp wp_revslider_static_slides wp_revslider_static_slides_bkp; do addpk $t id; done
             addidx wp_aioseo_posts ndx_aioseo_posts_post_id "post_id"
-            addidx wp_aioseo_cache ndx_aioseo_cache_key "\`key\`(191)"
+            addidx wp_actionscheduler_groups group_id "group_id"
+            addidx wp_aioseo_cache ndx_aioseo_cache_key "\`key\`"
             d=drmehmetcifci.com
             curl -sk -m 60 --resolve $d:443:5.180.186.60 -o /dev/null -w "wp-admin şimdi: %{http_code} %{time_total}s\n" https://$d/wp-admin/ ;;
           import)
