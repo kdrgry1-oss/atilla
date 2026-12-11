@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta|maildiag|maildedupe) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta|maildiag|maildedupe|mailreport|mailsetup) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -256,6 +256,33 @@ jobs:
             fi
             rm -rf "$t"
             echo "Posta farkı: $added yeni ileti eklendi, $skipped zaten vardı" ;;
+          mailreport|mailsetup)
+            export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb
+            MYIP=5.180.186.60
+            for u in $($BIN/v-list-users plain | cut -f1); do
+              for d in $($BIN/v-list-web-domains $u plain | cut -f1); do
+                mx=$(dig +short MX $d @1.1.1.1 | awk '{print $2}' | sed 's/\.$//' | tr '\n' ' ')
+                local_mx=no; for h in $mx; do [ "$(dig +short A $h @1.1.1.1 | tail -1)" = "$MYIP" ] && local_mx=yes; done
+                [ -z "$mx" ] && local_mx=none
+                if [ "$local_mx" = no ]; then echo "== $u / $d : posta HARİCİ ($mx) — dokunulmadı"; continue; fi
+                if ! $BIN/v-list-mail-domain $u $d >/dev/null 2>&1; then
+                  if [ "$ACTION" = mailsetup ]; then $BIN/v-add-mail-domain $u $d && echo "$d: posta alanı açıldı"; else echo "== $u / $d : posta alanı YOK (mx: ${mx:-yok})"; continue; fi
+                fi
+                info=$($BIN/v-list-mail-domain $u $d shell 2>/dev/null)
+                wm=$(echo "$info" | awk '$1=="WEBMAIL:"{print $2}'); dk=$(echo "$info" | awk '$1=="DKIM:"{print $2}')
+                if [ "$ACTION" = mailsetup ]; then
+                  [ "$wm" != roundcube ] && $BIN/v-add-mail-domain-webmail $u $d roundcube && echo "$d: webmail roundcube açıldı"
+                  [ "$dk" != yes ] && $BIN/v-add-mail-domain-dkim $u $d && echo "$d: DKIM açıldı"
+                  info=$($BIN/v-list-mail-domain $u $d shell 2>/dev/null)
+                fi
+                echo "== $u / $d : mx=[${mx:-yok}] $(echo "$info" | grep -E '^(WEBMAIL|DKIM|SSL|LETSENCRYPT|ACCOUNTS|SUSPENDED):' | tr -s ' ' | tr '\n' ' ')"
+                echo "   mail.$d -> $(dig +short A mail.$d @1.1.1.1 | tail -1)  webmail.$d -> $(dig +short A webmail.$d @1.1.1.1 | tail -1)"
+                echo "   SPF: $(dig +short TXT $d @1.1.1.1 | grep -i spf1 | head -1)"
+                echo "   DMARC: $(dig +short TXT _dmarc.$d @1.1.1.1 | head -1)"
+                echo "   DKIM dns: $(dig +short TXT mail._domainkey.$d @1.1.1.1 | head -c 60)"
+                [ "$ACTION" = mailsetup ] && $BIN/v-list-mail-domain-dkim-dns $u $d plain 2>/dev/null | tr "\t" "|" | sed 's/^/   DKIMREC|/'
+              done
+            done ;;
           maildiag|maildedupe)
             mkdir -p /root/mail-dupes && chmod 700 /root/mail-dupes
             for pair in imnivo:imnivo.com roof:roofcommerce.com.tr estorilcosmetic:estorilcosmetic.com; do
