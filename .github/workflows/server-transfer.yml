@@ -41,6 +41,10 @@ jobs:
       SSHPASS: ${{ secrets.SSH_PASSWORD }}
       SSH_OPTS: "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=20"
     steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: server/hestia-theme
       - name: Komut dosyasını hazırla
         env:
           ACTION: ${{ inputs.action }}
@@ -289,14 +293,15 @@ jobs:
             $BIN/v-list-mail-account $u $d $a shell 2>/dev/null | grep -E '^(ACCOUNT|QUOTA|SUSPENDED|DATE):'
             curl -sk -m 15 --resolve webmail.$d:443:127.0.0.1 https://webmail.$d/ | grep -io '<title>[^<]*' | head -1 ;;
           theme)
-            BIN=/usr/local/hestia/bin
-            echo "Hestia: $(grep -E '^VERSION' /usr/local/hestia/conf/hestia.conf)"
-            echo "Mevcut tema: $(grep -E '^THEME' /usr/local/hestia/conf/hestia.conf)"
-            echo "Temalar: $(ls /usr/local/hestia/web/css/themes/ 2>/dev/null | tr '\n' ' ')"
-            echo "Kullanıcı temaları:"; grep -H '^THEME' /usr/local/hestia/data/users/*/user.conf 2>/dev/null
-            $BIN/v-change-sys-config-value THEME default && echo "Sistem teması: default (açık)"
-            for f in /usr/local/hestia/data/users/*/user.conf; do grep -q "^THEME='dark'" "$f" && sed -i "s/^THEME='dark'/THEME=''/" "$f" && echo "karanlık tema kaldırıldı: $f"; done
-            grep -E '^(THEME|LANGUAGE)' /usr/local/hestia/conf/hestia.conf ;;
+            BIN=/usr/local/hestia/bin; C=/usr/local/hestia/web/css/themes/custom
+            install -d -m 755 "$C"
+            if [ -s /tmp/hestia_dolphin.css ]; then
+              install -m 644 /tmp/hestia_dolphin.css "$C/dolphin.css" && echo "Tema dosyası kuruldu: $C/dolphin.css ($(wc -c < "$C/dolphin.css") bayt)"
+              $BIN/v-change-sys-config-value THEME dolphin && echo "Sistem teması: dolphin"
+            else echo "Tema dosyası gelmedi"; exit 1; fi
+            rm -f /tmp/hestia_dolphin.css
+            grep -E '^THEME' /usr/local/hestia/conf/hestia.conf
+            curl -sk -o /dev/null -w "tema adresi: %{http_code}\n" https://127.0.0.1:8083/css/themes/custom/dolphin.css ;;
           mailreport|mailsetup)
             export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb
             MYIP=5.180.186.60
@@ -399,5 +404,6 @@ jobs:
           sudo apt-get install -y -qq sshpass >/dev/null
           sshpass -e scp $SSH_OPTS job.sh "$SSH_USER@$SSH_HOST:/tmp/tasima_job.sh"
           sshpass -e scp $SSH_OPTS keys.txt "$SSH_USER@$SSH_HOST:/tmp/tasima_keys.txt"
+          if [ "${{ inputs.action }}" = theme ]; then sshpass -e scp $SSH_OPTS server/hestia-theme/dolphin.css "$SSH_USER@$SSH_HOST:/tmp/hestia_dolphin.css"; fi
           printf '%s\n' "$SSHPASS" | sshpass -e ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
             "sudo -S -p '' bash /tmp/tasima_job.sh; rc=\$?; rm -f /tmp/tasima_job.sh /tmp/tasima_keys.txt; exit \$rc"
