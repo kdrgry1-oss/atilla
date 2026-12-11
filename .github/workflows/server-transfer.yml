@@ -48,7 +48,7 @@ jobs:
           FROM_IP: ${{ inputs.from_ip }}
           FILE: ${{ inputs.file }}
         run: |
-          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta|maildiag|maildedupe|mailreport|mailsetup|mailcompare|mailadd) ;; *) echo "::error::geçersiz action"; exit 1;; esac
+          case "$ACTION" in open|list|import|close|diag|webcheck|fixweb|slowlog|dbcheck|dbfix|renumber|dnsinfo|mailfix|ssl|keepdelta|maildiag|maildedupe|mailreport|mailsetup|mailcompare|mailadd|theme) ;; *) echo "::error::geçersiz action"; exit 1;; esac
           [[ "$FROM_IP" =~ ^[0-9./]+$ ]] || { echo "::error::from_ip geçersiz"; exit 1; }
           [[ -z "$FILE" || "$FILE" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || { echo "::error::file adı geçersiz"; exit 1; }
           printf '%s\n' "$KEYS" | grep -E '^(ssh-(rsa|ed25519)|ecdsa-sha2-[a-z0-9]+) [A-Za-z0-9+/=]+' > keys.txt || true
@@ -288,6 +288,15 @@ jobs:
               $BIN/v-add-mail-account $u $d $a "$(openssl rand -base64 30 | tr -d '/+=')" && echo "$a@$d açıldı (geçici rastgele şifre, kimseye gösterilmedi)"; fi
             $BIN/v-list-mail-account $u $d $a shell 2>/dev/null | grep -E '^(ACCOUNT|QUOTA|SUSPENDED|DATE):'
             curl -sk -m 15 --resolve webmail.$d:443:127.0.0.1 https://webmail.$d/ | grep -io '<title>[^<]*' | head -1 ;;
+          theme)
+            BIN=/usr/local/hestia/bin
+            echo "Hestia: $(grep -E '^VERSION' /usr/local/hestia/conf/hestia.conf)"
+            echo "Mevcut tema: $(grep -E '^THEME' /usr/local/hestia/conf/hestia.conf)"
+            echo "Temalar: $(ls /usr/local/hestia/web/css/themes/ 2>/dev/null | tr '\n' ' ')"
+            echo "Kullanıcı temaları:"; grep -H '^THEME' /usr/local/hestia/data/users/*/user.conf 2>/dev/null
+            $BIN/v-change-sys-config-value THEME default && echo "Sistem teması: default (açık)"
+            for f in /usr/local/hestia/data/users/*/user.conf; do grep -q "^THEME='dark'" "$f" && sed -i "s/^THEME='dark'/THEME=''/" "$f" && echo "karanlık tema kaldırıldı: $f"; done
+            grep -E '^(THEME|LANGUAGE)' /usr/local/hestia/conf/hestia.conf ;;
           mailreport|mailsetup)
             export HESTIA=/usr/local/hestia BIN=/usr/local/hestia/bin TERM=dumb
             MYIP=5.180.186.60
